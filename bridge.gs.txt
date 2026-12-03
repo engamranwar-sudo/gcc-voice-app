@@ -111,9 +111,12 @@ function doPost(e) {
           const start = parseDT_(b.date, b.start_time);
           const end = new Date(start.getTime() + (Number(b.duration_min) || 60) * 60000);
           ev = cal.createEvent(title, start, end, opts);
-          ev.addPopupReminder(Number(b.reminder_min) || 30);
+          const rm = (b.reminder_min === 0 || b.reminder_min === '0') ? 0 : (Number(b.reminder_min) || 30);
+          ev.addPopupReminder(rm);
+          ev.addEmailReminder(rm);
         } else {
           ev = cal.createAllDayEvent(title, parseDT_(b.date), opts);
+          ev.addPopupReminder(240); // تذكير الساعة ٨ بالليل اليوم اللي قبلها
         }
         return json_({ ok: true, created: eventToObj_(ev) });
       }
@@ -220,6 +223,36 @@ function doPost(e) {
 }
 
 // قراءة فقط للأبليكيشن (عرض الجدول): ?token=...&action=list&from_date=YYYY-MM-DD&to_date=YYYY-MM-DD
+// ===== ملخص الصبح بالإيميل =====
+// شغّل setupDailyDigest مرة واحدة من المحرر (تشغيل) عشان يبعت كل يوم الساعة ٧:٣٠ الصبح
+function setupDailyDigest() {
+  ScriptApp.getProjectTriggers().filter(t => t.getHandlerFunction() === 'dailyDigest').forEach(t => ScriptApp.deleteTrigger(t));
+  ScriptApp.newTrigger('dailyDigest').timeBased().atHour(7).nearMinute(30).everyDays(1).inTimezone(TZ).create();
+  dailyDigest();
+}
+
+function dailyDigest() {
+  const cal = getCal_();
+  const today = parseDT_(fmt_(new Date(), 'yyyy-MM-dd'));
+  const evs = cal.getEvents(today, new Date(today.getTime() + 86400000)).map(eventToObj_).filter(x => !x.done);
+  const overdue = cal.getEvents(new Date(today.getTime() - 14 * 86400000), today).map(eventToObj_)
+    .filter(x => !x.done && x.kind === 'مهمة');
+  if (!evs.length && !overdue.length) return;
+  const esc = t => String(t).replace(/[&<>]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;' }[c]));
+  const row = x => '<tr><td style="padding:6px 10px;white-space:nowrap;font-weight:bold">' + (x.start_time || 'مهمة') +
+    '</td><td style="padding:6px 10px">' + esc(x.title) + '<br><span style="color:#777;font-size:13px">' + esc(x.project) +
+    (x.notes ? ' · ' + esc(x.notes) : '') + '</span></td></tr>';
+  evs.sort((a, b) => (a.start_time || '99').localeCompare(b.start_time || '99'));
+  let html = '<div dir="rtl" style="font-family:Tahoma,Arial;font-size:15px"><h2 style="margin:0 0 8px">جدول النهارده — ' +
+    fmt_(today, 'EEEE d MMMM') + '</h2><table style="border-collapse:collapse">' + evs.map(row).join('') + '</table>';
+  if (overdue.length) html += '<h3 style="color:#b4442b;margin:18px 0 6px">مهام متأخرة</h3><table>' +
+    overdue.map(x => row(Object.assign({}, x, { start_time: x.date.slice(5) }))).join('') + '</table>';
+  html += '<p style="color:#999;font-size:12px">مساعد مشاريع GCC</p></div>';
+  MailApp.sendEmail({ to: Session.getEffectiveUser().getEmail(),
+    subject: 'جدول النهارده: ' + evs.length + ' حاجة' + (overdue.length ? ' + ' + overdue.length + ' متأخرة' : ''),
+    htmlBody: html, name: 'مساعد GCC' });
+}
+
 function doGet(e) {
   const p = (e && e.parameter) || {};
   if (p.action !== 'list' && p.action !== 'projects') return json_({ ok: true, service: 'GCC voice agent calendar bridge' });

@@ -83,6 +83,15 @@ header h1 small{display:block;font-size:13px;font-weight:400;color:var(--mute)}
 .empty,.err{padding:22px 0;color:var(--mute);text-align:center}
 .err{color:#b4442b}
 
+.drafts{width:100%;margin-top:14px;display:grid;gap:10px}
+.draft{border:1px solid var(--line);border-radius:14px;padding:12px 14px;background:var(--panel)}
+.draft .to{font-size:13px;color:var(--mute);margin-bottom:4px}
+.draft .txt{white-space:pre-wrap;line-height:1.6}
+.draft .acts{display:flex;gap:8px;margin-top:10px}
+.draft .acts a,.draft .acts button{flex:1;min-height:42px;border-radius:10px;border:1px solid var(--line);background:var(--bg);font-weight:700;font-size:14px;display:grid;place-items:center;text-decoration:none;color:inherit}
+.draft .acts a.wa{background:#1f9d55;border-color:#1f9d55;color:#fff}
+.draft .x{float:inline-end;border:0;background:none;color:var(--mute);font-size:18px;line-height:1;cursor:pointer}
+
 /* الإعدادات */
 dialog{border:0;border-radius:18px;padding:22px;width:min(92vw,420px);background:var(--bg);color:var(--ink)}
 dialog::backdrop{background:rgba(0,0,0,.45)}
@@ -114,6 +123,7 @@ dialog input{width:100%;font:16px/1.4 monospace;padding:12px;border-radius:12px;
     <div class="status" id="status">اضغط واتكلم</div>
     <div class="hint" id="hint">مثلاً: «سجّل معاينة كهربا لنهال بكرة ١١ الصبح»</div>
     <div class="lines" id="lines"></div>
+    <div class="drafts" id="drafts"></div>
   </section>
 
   <section class="sched">
@@ -174,6 +184,35 @@ const store = {
   set(k,v){ try { localStorage.setItem(k,v); } catch {} }
 };
 
+/* ---------- رسايل جاهزة (الوكيل بيجهزها) ---------- */
+const draftsEl = $("#drafts");
+let drafts = []; try { drafts = JSON.parse(store.get("gccDrafts") || "[]") || []; } catch {}
+const saveDrafts = () => store.set("gccDrafts", JSON.stringify(drafts.slice(0, 10)));
+const waLink = (phone, text) => {
+  const p = String(phone || "").replace(/[^\d]/g, "").replace(/^0(?=1)/, "20");
+  return "https://wa.me/" + (p ? p : "") + "?text=" + encodeURIComponent(text);
+};
+function renderDrafts(){
+  draftsEl.innerHTML = drafts.map((d, i) => `<div class="draft"><button class="x" data-del="${i}" aria-label="مسح">×</button>
+    <div class="to">رسالة لـ ${esc(d.to || "—")}</div><div class="txt">${esc(d.text)}</div>
+    <div class="acts"><a class="wa" href="${esc(waLink(d.phone, d.text))}">واتساب</a><button data-copy="${i}">نسخ</button></div></div>`).join("");
+}
+draftsEl.addEventListener("click", async e => {
+  const c = e.target.closest("[data-copy]"), d = e.target.closest("[data-del]");
+  if (c) { try { await navigator.clipboard.writeText(drafts[+c.dataset.copy].text); c.textContent = "اتنسخت ✓"; } catch { c.textContent = "انسخها يدوي"; } }
+  if (d) { drafts.splice(+d.dataset.del, 1); saveDrafts(); renderDrafts(); }
+});
+renderDrafts();
+const clientTools = {
+  show_message_draft: async ({ to, phone, text }) => {
+    if (!text) return "مفيش نص";
+    drafts.unshift({ to: to || "", phone: phone || "", text, at: Date.now() });
+    saveDrafts(); renderDrafts();
+    draftsEl.scrollIntoView({ behavior: "smooth", block: "nearest" });
+    return "الرسالة ظهرت على الشاشة بزرار واتساب ونسخ";
+  }
+};
+
 /* ---------- المحادثة ---------- */
 let conv = null, raf = 0;
 const setStatus = (s, h) => { statusEl.textContent = s; if (h !== undefined) hint.textContent = h; };
@@ -217,6 +256,7 @@ const start = async () => {
   try {
     conv = await Conversation.startSession({
       agentId: AGENT_ID,
+      clientTools,
       onConnect: () => { orb.classList.add("live"); orb.setAttribute("aria-label","إنهاء"); setStatus("بيسمعك…", "اضغط تاني لما تخلص"); pulse(); },
       onDisconnect: () => { if (conv) stop(); },
       onModeChange: ({ mode }) => {
