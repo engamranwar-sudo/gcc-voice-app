@@ -248,7 +248,7 @@ function dailyDigest() {
   if (overdue.length) html += '<h3 style="color:#b4442b;margin:18px 0 6px">مهام متأخرة</h3><table>' +
     overdue.map(x => row(Object.assign({}, x, { start_time: x.date.slice(5) }))).join('') + '</table>';
   html += '<p style="color:#999;font-size:12px">مساعد مشاريع GCC</p></div>';
-  MailApp.sendEmail({ to: Session.getEffectiveUser().getEmail(),
+  MailApp.sendEmail({ to: 'amr.anwar4@gmail.com',
     subject: 'جدول النهارده: ' + evs.length + ' حاجة' + (overdue.length ? ' + ' + overdue.length + ' متأخرة' : ''),
     htmlBody: html, name: 'مساعد GCC' });
 }
