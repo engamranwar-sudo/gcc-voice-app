@@ -239,15 +239,30 @@ orb.addEventListener("click", async () => {
 });
 
 /* ---------- الجدول ---------- */
-let range = "today", proj = "الكل", events = [];
 const ymd = d => `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,"0")}-${String(d.getDate()).padStart(2,"0")}`;
 const addDays = (d, n) => { const x = new Date(d); x.setDate(x.getDate() + n); return x; };
 const dayFmt = new Intl.DateTimeFormat("ar-EG", { weekday: "long", day: "numeric", month: "long" });
 const parseYmd = s => { const [y,m,d] = s.split("-").map(Number); return new Date(y, m-1, d); };
 const to12 = t => { if (!t) return ""; let [h,m] = t.split(":").map(Number); const p = h < 12 ? "ص" : "م"; h = h % 12 || 12; return `<bdi>${h}:${String(m).padStart(2,"0")}</bdi><small>${p === "ص" ? "صباحاً" : "مساءً"}</small>`; };
 
+let range = "today", proj = "الكل", events = [];
 const chips = $("#chips");
-chips.innerHTML = PROJECTS.map(p => `<button aria-pressed="${p===proj}" data-p="${esc(p)}">${esc(p)}</button>`).join("");
+let projects = PROJECTS.slice(1);
+try { const c = JSON.parse(store.get("gccProjects") || "null"); if (Array.isArray(c) && c.length) projects = c; } catch {}
+const drawChips = () => {
+  if (proj !== "الكل" && projects.indexOf(proj) < 0) proj = "الكل";
+  chips.innerHTML = ["الكل", ...projects].map(p => `<button aria-pressed="${p===proj}" data-p="${esc(p)}">${esc(p)}</button>`).join("");
+};
+drawChips();
+async function loadProjects(){
+  const key = store.get("gccKey"); if (!key) return;
+  try {
+    const j = await (await fetch(`${API}?action=projects&token=${encodeURIComponent(key)}`)).json();
+    if (j.ok && Array.isArray(j.projects) && j.projects.length) {
+      projects = j.projects; store.set("gccProjects", JSON.stringify(projects)); drawChips();
+    }
+  } catch {}
+}
 chips.addEventListener("click", e => {
   const b = e.target.closest("button"); if (!b) return;
   proj = b.dataset.p;
@@ -276,6 +291,7 @@ function render(){
 }
 
 async function loadSched(){
+  loadProjects();
   const key = store.get("gccKey");
   const list = $("#list");
   if (!key) { list.innerHTML = `<div class="empty">اضغط الترس فوق واكتب مفتاح الكالندر عشان الجدول يظهر.</div>`; return; }
