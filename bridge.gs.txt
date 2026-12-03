@@ -1,0 +1,238 @@
+/**
+ * جسر الوكيل الصوتي ↔ Google Calendar — مشاريع الجزيرة GCC
+ * ينشئ تقويم "مشاريع GCC" لو مش موجود، ويسجل فيه المواعيد والمهام.
+ *
+ * طريقة التركيب:
+ * 1) افتح https://script.google.com  ← New project  ← امسح الكود والصق الملف ده
+ * 2) Deploy ← New deployment ← Type: Web app
+ *      Execute as: Me   |   Who has access: Anyone
+ * 3) وافق على الصلاحيات، وانسخ رابط الـ Web app (بيخلص بـ /exec) وابعته.
+ */
+
+const TOKEN = '__TOKEN__';
+const CAL_NAME = 'مشاريع GCC';
+const TZ = 'Africa/Cairo';
+// قائمة المشاريع الافتراضية — بعد أول تشغيل بتتحفظ في Script Properties وتتعدل بالصوت
+const DEFAULT_PROJECTS = [
+  'شقة المهندسين',
+  'فيلا نيو جيزة',
+  'بلايا 848 نهال',
+  'فيلا مدام جالا بلايا',
+  'بيراميدز هايتس ريم',
+  'نيو جيزة عمرو طناحي',
+  'بالم هيلز',
+  'عام'
+];
+
+function getProjects_() {
+  const raw = PropertiesService.getScriptProperties().getProperty('PROJECTS');
+  if (raw) { try { const a = JSON.parse(raw); if (Array.isArray(a) && a.length) return a; } catch (e) {} }
+  saveProjects_(DEFAULT_PROJECTS);
+  return DEFAULT_PROJECTS.slice();
+}
+function saveProjects_(a) {
+  PropertiesService.getScriptProperties().setProperty('PROJECTS', JSON.stringify(a));
+}
+// قاموس المصطلحات: كلمة/اختصار بيقولها المدير ← معناها (بيتحفظ بالصوت)
+function getTerms_() {
+  try { return JSON.parse(PropertiesService.getScriptProperties().getProperty('TERMS') || '{}') || {}; }
+  catch (e) { return {}; }
+}
+function saveTerms_(t) { PropertiesService.getScriptProperties().setProperty('TERMS', JSON.stringify(t)); }
+
+function clean_(n) { return String(n || '').replace(/[\[\]]/g, '').replace(/\s+/g, ' ').trim(); }
+
+// تغيير اسم مشروع في كل المواعيد من سنة فاتت لسنتين قدام
+function renameInEvents_(cal, oldName, newName) {
+  const from = new Date(Date.now() - 365 * 86400000), to = new Date(Date.now() + 730 * 86400000);
+  let n = 0;
+  cal.getEvents(from, to).forEach(e => {
+    const t = e.getTitle(), tag = '[' + oldName + '] ';
+    const i = t.indexOf(tag);
+    if (i === 0 || (i === 2 && t.indexOf('✅') === 0)) { e.setTitle(t.replace(tag, '[' + newName + '] ')); n++; }
+  });
+  return n;
+}
+
+function getCal_() {
+  const list = CalendarApp.getCalendarsByName(CAL_NAME);
+  if (list.length) return list[0];
+  const cal = CalendarApp.createCalendar(CAL_NAME, { timeZone: TZ });
+  return cal;
+}
+
+function parseDT_(date, time) {
+  // date: YYYY-MM-DD , time: HH:mm (اختياري)
+  const t = time && /^\d{1,2}:\d{2}$/.test(time) ? time : '00:00';
+  return Utilities.parseDate(date + ' ' + t, TZ, 'yyyy-MM-dd HH:mm');
+}
+
+function fmt_(d, p) { return Utilities.formatDate(d, TZ, p); }
+
+function eventToObj_(e) {
+  const title = e.getTitle();
+  const m = title.match(/^(✅ )?\[(.+?)\] (موعد|مهمة): (.*)$/);
+  return {
+    event_id: e.getId(),
+    project: m ? m[2] : '',
+    kind: m ? m[3] : '',
+    title: m ? m[4] : title,
+    done: title.indexOf('✅') === 0,
+    date: fmt_(e.getStartTime(), 'yyyy-MM-dd'),
+    day: fmt_(e.getStartTime(), 'EEEE'),
+    start_time: e.isAllDayEvent() ? '' : fmt_(e.getStartTime(), 'HH:mm'),
+    end_time: e.isAllDayEvent() ? '' : fmt_(e.getEndTime(), 'HH:mm'),
+    notes: e.getDescription() || ''
+  };
+}
+
+function json_(o) {
+  return ContentService.createTextOutput(JSON.stringify(o))
+    .setMimeType(ContentService.MimeType.JSON);
+}
+
+function doPost(e) {
+  let b;
+  try { b = JSON.parse(e.postData.contents || '{}'); }
+  catch (err) { return json_({ ok: false, error: 'bad json' }); }
+  if (b.token !== TOKEN) return json_({ ok: false, error: 'unauthorized' });
+
+  const cal = getCal_();
+  try {
+    switch (b.action) {
+
+      case 'add': {
+        const project = b.project || 'عام';
+        const kind = b.kind === 'مهمة' ? 'مهمة' : 'موعد';
+        const title = '[' + project + '] ' + kind + ': ' + (b.title || '');
+        const opts = { description: b.notes || '', location: b.location || '' };
+        let ev;
+        if (b.start_time) {
+          const start = parseDT_(b.date, b.start_time);
+          const end = new Date(start.getTime() + (Number(b.duration_min) || 60) * 60000);
+          ev = cal.createEvent(title, start, end, opts);
+          ev.addPopupReminder(Number(b.reminder_min) || 30);
+        } else {
+          ev = cal.createAllDayEvent(title, parseDT_(b.date), opts);
+        }
+        return json_({ ok: true, created: eventToObj_(ev) });
+      }
+
+      case 'list': {
+        const from = parseDT_(b.from_date);
+        const to = new Date(parseDT_(b.to_date || b.from_date).getTime() + 86400000);
+        let evs = cal.getEvents(from, to).map(eventToObj_);
+        if (b.project) evs = evs.filter(x => x.project === b.project);
+        if (b.only_open) evs = evs.filter(x => !x.done);
+        return json_({ ok: true, count: evs.length, events: evs });
+      }
+
+      case 'update': {
+        const ev = cal.getEventById(b.event_id);
+        if (!ev) return json_({ ok: false, error: 'event not found' });
+        const cur = eventToObj_(ev);
+        if (b.title) ev.setTitle((cur.done ? '✅ ' : '') + '[' + cur.project + '] ' + cur.kind + ': ' + b.title);
+        if (b.notes) ev.setDescription(b.notes);
+        if (b.date || b.start_time) {
+          const date = b.date || cur.date;
+          if (b.start_time || cur.start_time) {
+            const st = b.start_time || cur.start_time;
+            const durMin = b.duration_min ? Number(b.duration_min)
+              : (ev.getEndTime() - ev.getStartTime()) / 60000;
+            const start = parseDT_(date, st);
+            ev.setTime(start, new Date(start.getTime() + durMin * 60000));
+          } else {
+            ev.setAllDayDate(parseDT_(date));
+          }
+        }
+        return json_({ ok: true, updated: eventToObj_(ev) });
+      }
+
+      case 'complete': {
+        const ev = cal.getEventById(b.event_id);
+        if (!ev) return json_({ ok: false, error: 'event not found' });
+        if (ev.getTitle().indexOf('✅') !== 0) ev.setTitle('✅ ' + ev.getTitle());
+        return json_({ ok: true, completed: eventToObj_(ev) });
+      }
+
+      case 'delete': {
+        const ev = cal.getEventById(b.event_id);
+        if (!ev) return json_({ ok: false, error: 'event not found' });
+        ev.deleteEvent();
+        return json_({ ok: true, deleted: b.event_id });
+      }
+
+      case 'add_project': {
+        const name = clean_(b.name);
+        if (!name) return json_({ ok: false, error: 'missing name' });
+        const ps = getProjects_();
+        if (ps.indexOf(name) >= 0) return json_({ ok: false, error: 'project exists', projects: ps });
+        ps.splice(Math.max(ps.length - 1, 0), 0, name); // قبل «عام»
+        saveProjects_(ps);
+        return json_({ ok: true, added: name, projects: ps });
+      }
+
+      case 'rename_project': {
+        const oldName = clean_(b.old_name), newName = clean_(b.new_name);
+        const ps = getProjects_();
+        const i = ps.indexOf(oldName);
+        if (i < 0) return json_({ ok: false, error: 'project not found', projects: ps });
+        if (!newName) return json_({ ok: false, error: 'missing new_name' });
+        if (ps.indexOf(newName) >= 0) return json_({ ok: false, error: 'name already used', projects: ps });
+        ps[i] = newName; saveProjects_(ps);
+        const moved = renameInEvents_(cal, oldName, newName);
+        return json_({ ok: true, renamed: { from: oldName, to: newName }, events_updated: moved, projects: ps });
+      }
+
+      case 'remove_project': {
+        const name = clean_(b.name);
+        const ps = getProjects_();
+        const i = ps.indexOf(name);
+        if (i < 0) return json_({ ok: false, error: 'project not found', projects: ps });
+        if (name === 'عام') return json_({ ok: false, error: 'cannot remove عام' });
+        ps.splice(i, 1); saveProjects_(ps);
+        return json_({ ok: true, removed: name, projects: ps, note: 'المواعيد القديمة باقية في الكالندر' });
+      }
+
+      case 'add_term': {
+        const term = clean_(b.term), meaning = String(b.meaning || '').trim();
+        if (!term || !meaning) return json_({ ok: false, error: 'missing term or meaning' });
+        const t = getTerms_(); t[term] = meaning; saveTerms_(t);
+        return json_({ ok: true, saved: { term: term, meaning: meaning }, terms_count: Object.keys(t).length });
+      }
+
+      case 'remove_term': {
+        const t = getTerms_(), term = clean_(b.term);
+        if (!(term in t)) return json_({ ok: false, error: 'term not found', terms: t });
+        delete t[term]; saveTerms_(t);
+        return json_({ ok: true, removed: term });
+      }
+
+      case 'projects':
+        return json_({ ok: true, projects: getProjects_(), terms: getTerms_(), today: fmt_(new Date(), 'yyyy-MM-dd EEEE HH:mm') });
+
+      default:
+        return json_({ ok: false, error: 'unknown action' });
+    }
+  } catch (err) {
+    return json_({ ok: false, error: String(err) });
+  }
+}
+
+// قراءة فقط للأبليكيشن (عرض الجدول): ?token=...&action=list&from_date=YYYY-MM-DD&to_date=YYYY-MM-DD
+function doGet(e) {
+  const p = (e && e.parameter) || {};
+  if (p.action !== 'list' && p.action !== 'projects') return json_({ ok: true, service: 'GCC voice agent calendar bridge' });
+  if (p.token !== TOKEN) return json_({ ok: false, error: 'unauthorized' });
+  if (p.action === 'projects') return json_({ ok: true, projects: getProjects_() });
+  try {
+    const cal = getCal_();
+    const from = parseDT_(p.from_date);
+    const to = new Date(parseDT_(p.to_date || p.from_date).getTime() + 86400000);
+    let evs = cal.getEvents(from, to).map(eventToObj_);
+    if (p.project) evs = evs.filter(x => x.project === p.project);
+    return json_({ ok: true, count: evs.length, events: evs });
+  } catch (err) {
+    return json_({ ok: false, error: String(err) });
+  }
+}
