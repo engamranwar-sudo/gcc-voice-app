@@ -1,6 +1,6 @@
 // شبكة أولاً، والكاش احتياطي لملفات الأبليكيشن بس
-const C = "gcc-voice-v1";
-const SHELL = ["./", "index.html", "manifest.json", "logo.png", "icon-192.png", "icon-512.png", "icon-180.png"];
+const C = "gcc-voice-v2";
+const SHELL = ["./", "index.html", "manifest.json", "logo.png", "icon-192.png", "icon-512.png", "icon-180.png", "el.js"];
 self.addEventListener("install", e => { e.waitUntil(caches.open(C).then(c => c.addAll(SHELL))); self.skipWaiting(); });
 self.addEventListener("activate", e => {
   e.waitUntil(caches.keys().then(ks => Promise.all(ks.filter(k => k !== C).map(k => caches.delete(k)))));
