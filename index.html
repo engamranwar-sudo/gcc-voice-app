@@ -1,0 +1,280 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#ffffff" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#161616" media="(prefers-color-scheme: dark)">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
+<meta name="apple-mobile-web-app-title" content="مساعد GCC">
+<link rel="manifest" href="manifest.json">
+<link rel="apple-touch-icon" href="icon-180.png">
+<link rel="icon" href="icon-192.png">
+<title>مساعد مشاريع GCC</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Cairo:wght@400;600;700&display=swap" rel="stylesheet">
+<style>
+:root{
+  color-scheme:light dark;
+  --bg:light-dark(#ffffff,#161616);
+  --panel:light-dark(#f4f3f0,#212121);
+  --ink:light-dark(#232323,#efede8);
+  --mute:light-dark(#6b6b6b,#a3a19b);
+  --line:light-dark(#e3e1dc,#333);
+  --gray:#4F4F4F;
+  --sun:#E39B2D;
+  --ok:#2f7d4f;
+}
+*{box-sizing:border-box;min-width:0;-webkit-tap-highlight-color:transparent}
+html,body{height:100%}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.6 "Cairo",system-ui,sans-serif;overflow-x:clip;
+  padding:env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left)}
+button{font:inherit;color:inherit;cursor:pointer}
+.wrap{max-width:560px;margin:0 auto;padding:0 18px 40px}
+header{display:flex;align-items:center;gap:12px;padding:14px 0 6px}
+header img{height:46px;width:auto;background:#fff;border-radius:10px;padding:3px}
+header h1{font-size:19px;margin:0;line-height:1.2;flex:1}
+header h1 small{display:block;font-size:13px;font-weight:400;color:var(--mute)}
+.icon-btn{width:44px;height:44px;border-radius:12px;border:1px solid var(--line);background:var(--panel);display:grid;place-items:center}
+.icon-btn svg{width:20px;height:20px}
+
+/* المايك */
+.stage{display:flex;flex-direction:column;align-items:center;padding:22px 0 10px}
+.orb{position:relative;width:190px;height:190px;border-radius:50%;border:0;padding:0;
+  background:radial-gradient(circle at 50% 38%,#6a6a6a,#3a3a3a 70%);box-shadow:0 14px 34px -12px rgba(0,0,0,.45);
+  display:grid;place-items:center;transition:transform .2s}
+.orb:active{transform:scale(.97)}
+.orb::before{content:"";position:absolute;inset:-14px;border-radius:50%;
+  background:repeating-conic-gradient(var(--sun) 0 3deg,transparent 3deg 9deg);
+  -webkit-mask:radial-gradient(circle,transparent 58%,#000 59%,#000 70%,transparent 71%);
+          mask:radial-gradient(circle,transparent 58%,#000 59%,#000 70%,transparent 71%);
+  opacity:.35;transform:scale(var(--lvl,1));transition:transform .08s linear,opacity .3s}
+.orb.live::before{opacity:1}
+.orb.speaking{background:radial-gradient(circle at 50% 38%,#f0b04d,#c67a12 75%)}
+.orb svg{width:64px;height:64px;color:#fff}
+.orb .stop{display:none}
+.orb.live .mic{display:none}.orb.live .stop{display:block}
+.status{margin-top:18px;font-weight:700;font-size:18px;text-align:center}
+.hint{color:var(--mute);font-size:14px;text-align:center;min-height:1.6em}
+.lines{width:100%;margin-top:12px;display:grid;gap:6px}
+.line{padding:8px 12px;border-radius:12px;background:var(--panel);font-size:15px}
+.line.me{background:transparent;border:1px solid var(--line);color:var(--mute)}
+
+/* الجدول */
+.sched{margin-top:22px}
+.sched-head{display:flex;align-items:center;justify-content:space-between;gap:10px;margin-bottom:10px}
+.sched-head h2{font-size:18px;margin:0}
+.seg{display:flex;background:var(--panel);border-radius:12px;padding:4px;gap:4px}
+.seg button{border:0;background:transparent;padding:6px 12px;border-radius:9px;min-height:36px;font-size:14px}
+.seg button[aria-pressed=true]{background:var(--bg);font-weight:700;box-shadow:0 1px 3px rgba(0,0,0,.12)}
+.chips{display:flex;gap:6px;overflow-x:auto;padding-bottom:6px;margin-bottom:6px;scrollbar-width:none}
+.chips button{flex:none;border:1px solid var(--line);background:transparent;border-radius:999px;padding:4px 12px;font-size:13px;min-height:34px}
+.chips button[aria-pressed=true]{background:var(--gray);border-color:var(--gray);color:#fff}
+.day{margin:14px 0 4px;font-size:13px;color:var(--mute);font-weight:600}
+.item{display:grid;grid-template-columns:72px 1fr;gap:12px;padding:12px 0;border-bottom:1px solid var(--line)}
+.time{font-weight:700;font-size:20px;line-height:1.2;white-space:nowrap;font-variant-numeric:tabular-nums}
+.time small{display:block;font-size:12px;font-weight:600;color:var(--mute)}
+.time.task{font-size:13px;font-weight:600;color:var(--sun);padding-top:4px}
+.ttl{font-weight:600;line-height:1.4}
+.proj{font-size:13px;color:var(--mute)}
+.item.done .ttl{text-decoration:line-through;color:var(--mute)}
+.empty,.err{padding:22px 0;color:var(--mute);text-align:center}
+.err{color:#b4442b}
+
+/* الإعدادات */
+dialog{border:0;border-radius:18px;padding:22px;width:min(92vw,420px);background:var(--bg);color:var(--ink)}
+dialog::backdrop{background:rgba(0,0,0,.45)}
+dialog h3{margin:0 0 6px}
+dialog p{margin:0 0 14px;color:var(--mute);font-size:14px}
+dialog input{width:100%;font:16px/1.4 monospace;padding:12px;border-radius:12px;border:1px solid var(--line);background:var(--panel);color:var(--ink);direction:ltr}
+.row{display:flex;gap:8px;margin-top:14px}
+.btn{flex:1;min-height:46px;border-radius:12px;border:1px solid var(--line);background:var(--panel);font-weight:700}
+.btn.primary{background:var(--gray);border-color:var(--gray);color:#fff}
+:focus-visible{outline:3px solid var(--sun);outline-offset:2px}
+@media (prefers-reduced-motion:reduce){.orb::before{transition:none}}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <img src="logo.png" alt="شعار الجزيرة GCC">
+    <h1>مساعد المشاريع<small>الجزيرة للمقاولات GCC</small></h1>
+    <button class="icon-btn" id="setBtn" aria-label="الإعدادات">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></svg>
+    </button>
+  </header>
+
+  <section class="stage">
+    <button class="orb" id="orb" aria-label="ابدأ الكلام">
+      <svg class="mic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><rect x="9" y="2" width="6" height="12" rx="3"/><path d="M5 10a7 7 0 0 0 14 0M12 17v5M8 22h8"/></svg>
+      <svg class="stop" viewBox="0 0 24 24" fill="currentColor"><rect x="6" y="6" width="12" height="12" rx="2"/></svg>
+    </button>
+    <div class="status" id="status">اضغط واتكلم</div>
+    <div class="hint" id="hint">مثلاً: «سجّل معاينة كهربا لنهال بكرة ١١ الصبح»</div>
+    <div class="lines" id="lines"></div>
+  </section>
+
+  <section class="sched">
+    <div class="sched-head">
+      <h2>الجدول</h2>
+      <div class="seg" id="seg">
+        <button data-r="today" aria-pressed="true">النهارده</button>
+        <button data-r="tomorrow" aria-pressed="false">بكرة</button>
+        <button data-r="week" aria-pressed="false">الأسبوع</button>
+      </div>
+    </div>
+    <div class="chips" id="chips"></div>
+    <div id="list"><div class="empty">بيحمّل…</div></div>
+  </section>
+</div>
+
+<dialog id="dlg">
+  <h3>مفتاح الكالندر</h3>
+  <p>اكتب المفتاح مرة واحدة على كل جهاز عشان الجدول يظهر هنا. المفتاح هو نفسه اللي في كود Apps Script (TOKEN).</p>
+  <input id="keyIn" autocomplete="off" spellcheck="false" placeholder="gcc_...">
+  <div class="row">
+    <button class="btn primary" id="keySave">حفظ</button>
+    <button class="btn" id="keyCancel">إلغاء</button>
+  </div>
+</dialog>
+
+<script type="module">
+import { Conversation } from "https://cdn.jsdelivr.net/npm/@elevenlabs/client@1.37.1/+esm";
+{
+const AGENT_ID = "agent_6301m8xzdqh0fsmty2b0x63jjtnj";
+const API = "https://script.google.com/macros/s/AKfycbzlrAqR__WOFT5EUrXoCcuvsHMKq92uE-eINNhWhQpeNRj4J0fhlyLQ1teriMa7i48GHQ/exec";
+const PROJECTS = ["الكل","شقة المهندسين","فيلا نيو جيزة","بلايا 848 نهال","فيلا مدام جالا بلايا","بيراميدز هايتس ريم","نيو جيزة عمرو طناحي","بالم هيلز","عام"];
+
+const $ = s => document.querySelector(s);
+const orb = $("#orb"), statusEl = $("#status"), hint = $("#hint"), lines = $("#lines");
+const esc = v => String(v ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+const store = {
+  get(k){ try { return localStorage.getItem(k) || ""; } catch { return ""; } },
+  set(k,v){ try { localStorage.setItem(k,v); } catch {} }
+};
+
+/* ---------- المحادثة ---------- */
+let conv = null, raf = 0;
+const setStatus = (s, h) => { statusEl.textContent = s; if (h !== undefined) hint.textContent = h; };
+const addLine = (text, me) => {
+  const d = document.createElement("div");
+  d.className = "line" + (me ? " me" : "");
+  d.textContent = text;
+  lines.prepend(d);
+  while (lines.children.length > 3) lines.lastChild.remove();
+};
+const pulse = () => {
+  if (!conv) return;
+  let v = 0;
+  try { v = Math.max(conv.getInputVolume(), conv.getOutputVolume()); } catch {}
+  orb.style.setProperty("--lvl", (1 + Math.min(v, 1) * 0.18).toFixed(3));
+  raf = requestAnimationFrame(pulse);
+};
+const stop = async () => {
+  const c = conv; conv = null;
+  cancelAnimationFrame(raf);
+  orb.classList.remove("live","speaking");
+  orb.style.setProperty("--lvl", 1);
+  orb.setAttribute("aria-label","ابدأ الكلام");
+  if (c) { try { await c.endSession(); } catch {} }
+  setStatus("اضغط واتكلم", "");
+  setTimeout(loadSched, 1500);
+};
+const start = async () => {
+  setStatus("بيوصل…", "");
+  try {
+    await navigator.mediaDevices.getUserMedia({ audio: true });
+  } catch {
+    setStatus("الميكروفون مقفول", "افتح إذن الميكروفون للأبليكيشن من الإعدادات وجرب تاني.");
+    return;
+  }
+  try {
+    conv = await Conversation.startSession({
+      agentId: AGENT_ID,
+      onConnect: () => { orb.classList.add("live"); orb.setAttribute("aria-label","إنهاء"); setStatus("بيسمعك…", "اضغط تاني لما تخلص"); pulse(); },
+      onDisconnect: () => { if (conv) stop(); },
+      onModeChange: ({ mode }) => {
+        orb.classList.toggle("speaking", mode === "speaking");
+        setStatus(mode === "speaking" ? "بيتكلم…" : "بيسمعك…");
+      },
+      onMessage: ({ message, source }) => { if (message) addLine(message, source === "user"); },
+      onError: (m) => { setStatus("حصلت مشكلة", typeof m === "string" ? m : "جرب تاني"); }
+    });
+  } catch (e) {
+    conv = null;
+    setStatus("ما قدرش يوصل", "اتأكد من النت وجرب تاني.");
+  }
+};
+orb.addEventListener("click", () => conv ? stop() : start());
+
+/* ---------- الجدول ---------- */
+let range = "today", proj = "الكل", events = [];
+const ymd = d => `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,"0")}-${String(d.getDate()).padStart(2,"0")}`;
+const addDays = (d, n) => { const x = new Date(d); x.setDate(x.getDate() + n); return x; };
+const dayFmt = new Intl.DateTimeFormat("ar-EG", { weekday: "long", day: "numeric", month: "long" });
+const parseYmd = s => { const [y,m,d] = s.split("-").map(Number); return new Date(y, m-1, d); };
+const to12 = t => { if (!t) return ""; let [h,m] = t.split(":").map(Number); const p = h < 12 ? "ص" : "م"; h = h % 12 || 12; return `<bdi>${h}:${String(m).padStart(2,"0")}</bdi><small>${p === "ص" ? "صباحاً" : "مساءً"}</small>`; };
+
+const chips = $("#chips");
+chips.innerHTML = PROJECTS.map(p => `<button aria-pressed="${p===proj}" data-p="${esc(p)}">${esc(p)}</button>`).join("");
+chips.addEventListener("click", e => {
+  const b = e.target.closest("button"); if (!b) return;
+  proj = b.dataset.p;
+  for (const x of chips.children) x.setAttribute("aria-pressed", x === b);
+  render();
+});
+$("#seg").addEventListener("click", e => {
+  const b = e.target.closest("button"); if (!b) return;
+  range = b.dataset.r;
+  for (const x of $("#seg").children) x.setAttribute("aria-pressed", x === b);
+  loadSched();
+});
+
+function render(){
+  const list = $("#list");
+  const rows = events.filter(e => proj === "الكل" || e.project === proj)
+    .sort((a,b) => (a.date + (a.start_time || "99")).localeCompare(b.date + (b.start_time || "99")));
+  if (!rows.length) { list.innerHTML = `<div class="empty">مفيش مواعيد ولا مهام هنا.</div>`; return; }
+  let html = "", last = "";
+  for (const e of rows) {
+    if (range === "week" && e.date !== last) { html += `<div class="day">${esc(dayFmt.format(parseYmd(e.date)))}</div>`; last = e.date; }
+    const t = e.start_time ? `<div class="time">${to12(esc(e.start_time))}</div>` : `<div class="time task">مهمة</div>`;
+    html += `<div class="item${e.done ? " done" : ""}">${t}<div><div class="ttl">${e.done ? "✓ " : ""}${esc(e.title)}</div><div class="proj">${esc(e.project)}${e.notes ? " · " + esc(e.notes) : ""}</div></div></div>`;
+  }
+  list.innerHTML = html;
+}
+
+async function loadSched(){
+  const key = store.get("gccKey");
+  const list = $("#list");
+  if (!key) { list.innerHTML = `<div class="empty">اضغط الترس فوق واكتب مفتاح الكالندر عشان الجدول يظهر.</div>`; return; }
+  const now = new Date();
+  const from = range === "tomorrow" ? addDays(now, 1) : now;
+  const to = range === "week" ? addDays(now, 6) : from;
+  const url = `${API}?action=list&token=${encodeURIComponent(key)}&from_date=${ymd(from)}&to_date=${ymd(to)}`;
+  try {
+    const r = await fetch(url);
+    const j = await r.json();
+    if (!j.ok) { list.innerHTML = `<div class="err">${j.error === "unauthorized" ? "المفتاح غلط — راجعه من الترس." : "الكالندر رجّع خطأ: " + esc(j.error)}</div>`; return; }
+    events = j.events || [];
+    render();
+  } catch {
+    list.innerHTML = `<div class="err">مش قادر يجيب الجدول دلوقتي. اتأكد من النت.</div>`;
+  }
+}
+
+/* ---------- الإعدادات ---------- */
+const dlg = $("#dlg");
+$("#setBtn").addEventListener("click", () => { $("#keyIn").value = store.get("gccKey"); dlg.showModal(); });
+$("#keyCancel").addEventListener("click", () => dlg.close());
+$("#keySave").addEventListener("click", () => { store.set("gccKey", $("#keyIn").value.trim()); dlg.close(); loadSched(); });
+
+document.addEventListener("visibilitychange", () => { if (!document.hidden && !conv) loadSched(); });
+if ("serviceWorker" in navigator) navigator.serviceWorker.register("sw.js").catch(() => {});
+loadSched();
+}
+</script>
+</body>
+</html>
